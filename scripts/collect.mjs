@@ -7,10 +7,10 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import {
   API,
-  MEASUREMENT_ID,
-  ORIGIN_ANCHOR_ID,
+  ORIGIN,
   compactAnchors,
   fetchLatest,
+  originFromAnchor,
   summarise,
 } from '../lib/atlas.js';
 
@@ -109,16 +109,9 @@ function extendHistory(history, summary) {
 
 const [anchorRows, results] = await Promise.all([allAnchors(), fetchLatest(fetchWithRetry)]);
 
-const originRow = anchorRows.find((a) => a.id === ORIGIN_ANCHOR_ID);
-if (!originRow) throw new Error(`Origin anchor ${ORIGIN_ANCHOR_ID} not found`);
-const origin = {
-  name: 'Kraków',
-  cc: originRow.country,
-  host: originRow.fqdn.replace('.anchors.atlas.ripe.net', ''),
-  asn: originRow.as_v4,
-  lon: originRow.geometry.coordinates[0],
-  lat: originRow.geometry.coordinates[1],
-};
+const originRow = anchorRows.find((a) => a.id === ORIGIN.anchorId);
+if (!originRow) throw new Error(`Origin anchor ${ORIGIN.anchorId} not found`);
+const origin = originFromAnchor(originRow);
 
 const anchors = compactAnchors(anchorRows);
 const trimmed = results.map((r) => ({
@@ -139,7 +132,7 @@ const history = extendHistory(await previousHistory(), summary);
 await mkdir(OUT, { recursive: true });
 await writeFile(
   new URL('latest.json', OUT),
-  JSON.stringify({ v: 1, generatedAt: Math.floor(Date.now() / 1000), measurement: MEASUREMENT_ID, origin, anchors, results: trimmed }),
+  JSON.stringify({ v: 1, generatedAt: Math.floor(Date.now() / 1000), measurement: ORIGIN.measurementId, origin, anchors, results: trimmed }),
 );
 await writeFile(new URL('history.json', OUT), JSON.stringify(history));
 
