@@ -457,6 +457,11 @@ h1 {
 .switch label:hover { background: var(--slip); }
 .switch input:checked + label { background: var(--ink); color: var(--slip); }
 .switch input:focus-visible + label { outline: 2px dashed var(--air-blue); outline-offset: 3px; }
+/* The address-family switch is secondary to Distance / Delay: thinner, shorter and narrower. */
+.family-switch { margin-top: -8px; }
+.switch.is-small { max-width: 16rem; border-width: 1.5px; padding: 2px; gap: 2px; }
+/* No uppercase: "IPV6" misspells the protocol. */
+.switch.is-small label { min-height: 36px; font-size: 0.9375rem; font-weight: 760; text-transform: none; }
 .view-note {
   margin: 10px 0 0;
   font-size: 0.9375rem;
@@ -571,6 +576,9 @@ h1 {
   white-space: nowrap;
 }
 .zone-tag svg, .zone-chart svg, .register-list svg.m { width: 16px; height: 16px; overflow: visible; flex: none; }
+
+.compare { margin: 8px 0 0; font-size: 0.875rem; font-weight: 650; color: var(--ink-2); }
+.anchors-note { margin: 12px 0 0; font-size: 0.8125rem; color: var(--ink-2); text-wrap: pretty; }
 
 .physics {
   margin: 12px 0 16px;
@@ -830,6 +838,7 @@ h1 {
   .masthead { order: 1; margin-bottom: 18px; }
   .collection { order: 3; margin-top: 40px; }
   .view-switch { order: 4; margin-top: 22px; }
+  .family-switch { margin-top: 14px; }
   .slip { order: 5; margin-top: 24px; }
   .zones { order: 6; margin-top: 32px; }
   .register { order: 7; margin-top: 32px; }

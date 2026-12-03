@@ -25,7 +25,7 @@ Every number is a real ICMP round-trip measured in the last few minutes by RIPE 
 - Data: RIPE Atlas anchoring mesh. Measurement 84162223 is the IPv4 ping mesh targeting the Kraków anchor `pl-krk-as204841.anchors.atlas.ripe.net` (anchor 4050, probe 7431). About 1,000 anchors worldwide ping it every 240 seconds, 3 packets each. Results and anchor metadata (city, country, coordinates, ASN) are public, need no API key, and the API sends CORS headers, so the browser can read them directly.
 - RTT is symmetric for this purpose: an anchor pinging Kraków measures the same round trip as Kraków pinging the anchor. Copy says "round trip between Kraków and X".
 - A GitHub Actions cron commits a snapshot plus a rolling history; the page loads the snapshot first and then refreshes live from the RIPE Atlas API while the tab is open.
-- An IPv6 mesh (measurement 84162232) also exists and is an open option, not a commitment.
+- The IPv6 mesh (measurement 84162232) is the second view, behind an IPv4 / IPv6 switch. About 80 anchors are IPv4-only and aren't in it; the IPv6 view says so and leaves them out of its counts instead of marking them unreachable.
 
 ## Capabilities and Constraints
 

@@ -6,12 +6,13 @@ The world is drawn as one round postmark centred on Kraków. Each city is stampe
 
 ## Where the numbers come from
 
-RIPE Atlas anchors ping each other continuously in the *anchoring mesh*. Measurement [84162223](https://atlas.ripe.net/measurements/84162223) is the IPv4 ping mesh that targets the Kraków anchor `pl-krk-as204841`: about 1,000 anchors worldwide each send it 3 ICMP packets every 4 minutes.
+RIPE Atlas anchors ping each other continuously in the *anchoring mesh*. Two of its measurements target the Kraków anchor `pl-krk-as204841`, one per address family: [84162223](https://atlas.ripe.net/measurements/84162223) over IPv4 and [84162232](https://atlas.ripe.net/measurements/84162232) over IPv6. In each, about 1,000 anchors worldwide send it 3 ICMP packets every 4 minutes. The **IPv4 / IPv6** switch picks which one the page shows.
 
 - An anchor pinging Kraków travels the same loop as Kraków pinging it, so the round-trip time is the same either way.
 - A city's value is its fastest anchor's best packet (`min` RTT).
 - The light-in-fibre floor is `2 × great-circle distance ÷ 204.19 km/ms` (c divided by a refractive index of 1.468).
 - Anchors that didn't reply in the latest collection are marked **Return to sender**. They are never dropped.
+- About 80 anchors are IPv4-only (`is_ipv4_only` in the anchors API), so they aren't in the IPv6 mesh at all. The IPv6 view leaves them out of its counts rather than marking them as silent, and says how many anchors and cities that removes. A city's slip mentions any IPv4-only anchors it has, and shows the other family's round trip when that's loaded.
 
 No API key is needed. The results and anchor metadata are public, and the RIPE Atlas API sends CORS headers, so the page reads live data straight from the browser.
 
@@ -28,6 +29,7 @@ GitHub Actions (hourly)                     Browser
 
 - `lib/atlas.js` holds the shared logic (joining results to anchors, grouping cities, zones, physics). The collector and the page both use it.
 - `data/` isn't committed. Each workflow run builds fresh `latest.json` and extends the 7-day `history.json` by reading the copy that's already deployed. The live site stores its own history, so the repo never fills up with data commits.
+- Both files carry the two families side by side: `results` and `results6` in `latest.json`, `series` and `series6` in `history.json`. The page only polls the family on show. If the IPv6 fetch fails during collection, the run still publishes IPv4 and the page loads IPv6 live.
 - There is no build step and nothing to install. Vendored files: d3-geo, d3-array, topojson-client, Natural Earth 1:110m land (via `world-atlas`), and the Anybody variable font (SIL OFL).
 
 ## Deploy your own
@@ -43,8 +45,8 @@ The site is served at `https://<user>.github.io/latency-atlas/`. If you use a cu
 ## Point it at another city
 
 1. Find an anchor in your city: `https://atlas.ripe.net/api/v2/anchors/?search=<city>`. Note its `id` and `probe`.
-2. Find its mesh ping measurement: `https://atlas.ripe.net/api/v2/measurements/?target=<anchor fqdn>&type=ping&af=4&status=2`. Pick the one whose description starts with "Anchoring Mesh Measurement".
-3. Update `MEASUREMENT_ID`, `ORIGIN_ANCHOR_ID` and `ORIGIN_PROBE_ID` in `lib/atlas.js`, then change the city name in `scripts/collect.mjs`, `index.html` and the `bootstrapFromApi` origin in `app.js`.
+2. Find its mesh ping measurements: `https://atlas.ripe.net/api/v2/measurements/?target=<anchor fqdn>&type=ping&status=2`. Pick the two whose descriptions start with "Anchoring Mesh Measurement: Ping IPv4" and "…Ping IPv6".
+3. Update `MEASUREMENTS`, `ORIGIN_ANCHOR_ID` and `ORIGIN_PROBE_ID` in `lib/atlas.js`, then change the city name in `scripts/collect.mjs`, `index.html` (including both measurement links in the footer) and the `bootstrapFromApi` origin in `app.js`.
 
 The map recentres itself on the origin anchor's coordinates.
 
@@ -57,7 +59,7 @@ node scripts/collect.mjs   # writes data/latest.json and data/history.json
 node scripts/serve.mjs     # http://localhost:8080
 ```
 
-The page still works without `data/`: it bootstraps anchor metadata and results straight from the RIPE Atlas API. Add `?view=delay` to the URL to open in the Delay view, or `#tokyo-jp` to open a city's slip.
+The page still works without `data/`: it bootstraps anchor metadata and results straight from the RIPE Atlas API. Add `?view=delay` to the URL to open in the Delay view, `?af=6` to open on IPv6, or `#tokyo-jp` to open a city's slip. They combine, and the switches keep the URL up to date.
 
 ## Credits
 

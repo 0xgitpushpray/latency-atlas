@@ -1,4 +1,4 @@
-// Fetches the latest Kraków mesh pings from RIPE Atlas and writes the site's data files.
+// Fetches the latest Kraków mesh pings, IPv4 and IPv6, from RIPE Atlas and writes the site's data files.
 //   node scripts/collect.mjs
 // Env:
 //   PAGES_URL  where the live site is served; its data/history.json is extended each run.
@@ -7,7 +7,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import {
   API,
-  MEASUREMENT_ID,
+  MEASUREMENTS,
   ORIGIN_ANCHOR_ID,
   compactAnchors,
   fetchLatest,
@@ -81,33 +81,59 @@ async function previousHistory() {
   return { hours: [], series: {} };
 }
 
-function extendHistory(history, summary) {
-  const hour = Math.floor(summary.collectedAt / 3600) * 3600;
-  let { hours, series } = history;
+// Each family keeps its own series over the shared hours: `series` for IPv4 (the
+// original field, so older pages still read it) and `series6` for IPv6.
+const SERIES_KEY = { 4: 'series', 6: 'series6' };
+
+function extendHistory(history, summaries) {
+  const hour = Math.floor(summaries[4].collectedAt / 3600) * 3600;
+  let { hours } = history;
   let at = hours.indexOf(hour);
   if (at === -1) {
     hours = [...hours, hour];
     at = hours.length - 1;
   }
-  const next = {};
-  const ids = new Set([...Object.keys(series), ...summary.cities.map((c) => c.id)]);
-  const rtt = new Map(summary.cities.map((c) => [c.id, c.rtt]));
-  for (const id of ids) {
-    const row = (series[id] || []).slice(0, hours.length);
-    while (row.length < hours.length) row.push(null);
-    if (rtt.has(id)) row[at] = rtt.get(id);
-    next[id] = row;
-  }
   const drop = Math.max(0, hours.length - HISTORY_HOURS);
+  const next = { hours: hours.slice(drop) };
+  for (const [af, key] of Object.entries(SERIES_KEY)) {
+    next[key] = extendSeries(history[key] || {}, summaries[af], hours.length, at, drop);
+  }
+  return next;
+}
+
+function extendSeries(series, summary, length, at, drop) {
+  const rtt = new Map((summary?.cities ?? []).map((c) => [c.id, c.rtt]));
   const trimmed = {};
-  for (const [id, row] of Object.entries(next)) {
+  for (const id of new Set([...Object.keys(series), ...rtt.keys()])) {
+    const row = (series[id] || []).slice(0, length);
+    while (row.length < length) row.push(null);
+    if (rtt.has(id)) row[at] = rtt.get(id);
     const kept = row.slice(drop);
     if (kept.some((v) => v != null)) trimmed[id] = kept;
   }
-  return { hours: hours.slice(drop), series: trimmed };
+  return trimmed;
 }
 
-const [anchorRows, results] = await Promise.all([allAnchors(), fetchLatest(fetchWithRetry)]);
+const trim = (results) =>
+  results.map((r) => ({
+    prb_id: r.prb_id,
+    min: r.min,
+    avg: r.avg,
+    max: r.max,
+    sent: r.sent,
+    rcvd: r.rcvd,
+    timestamp: r.timestamp,
+  }));
+
+const [anchorRows, results, results6] = await Promise.all([
+  allAnchors(),
+  fetchLatest(fetchWithRetry, 4),
+  // IPv6 is the second view: if it fails, still publish IPv4 and let the page poll IPv6 live.
+  fetchLatest(fetchWithRetry, 6).catch((err) => {
+    console.warn(`IPv6 results unavailable: ${err.message}`);
+    return null;
+  }),
+]);
 
 const originRow = anchorRows.find((a) => a.id === ORIGIN_ANCHOR_ID);
 if (!originRow) throw new Error(`Origin anchor ${ORIGIN_ANCHOR_ID} not found`);
@@ -121,28 +147,39 @@ const origin = {
 };
 
 const anchors = compactAnchors(anchorRows);
-const trimmed = results.map((r) => ({
-  prb_id: r.prb_id,
-  min: r.min,
-  avg: r.avg,
-  max: r.max,
-  sent: r.sent,
-  rcvd: r.rcvd,
-  timestamp: r.timestamp,
-}));
-
-const summary = summarise(trimmed, anchors, origin);
+const trimmed = trim(results);
+const summary = summarise(trimmed, anchors, origin, 4);
 if (!summary.collectedAt) throw new Error('No results in the latest collection');
 
-const history = extendHistory(await previousHistory(), summary);
+let trimmed6 = results6 && trim(results6);
+let summary6 = trimmed6 && summarise(trimmed6, anchors, origin, 6);
+if (summary6 && !summary6.collectedAt) {
+  console.warn('IPv6 collection came back empty; publishing IPv4 only.');
+  trimmed6 = summary6 = null;
+}
 
+const history = extendHistory(await previousHistory(), { 4: summary, 6: summary6 });
+
+// v2 adds results6 and measurement6 beside the IPv4 fields, which keep their v1 names.
 await mkdir(OUT, { recursive: true });
 await writeFile(
   new URL('latest.json', OUT),
-  JSON.stringify({ v: 1, generatedAt: Math.floor(Date.now() / 1000), measurement: MEASUREMENT_ID, origin, anchors, results: trimmed }),
+  JSON.stringify({
+    v: 2,
+    generatedAt: Math.floor(Date.now() / 1000),
+    measurement: MEASUREMENTS[4],
+    measurement6: MEASUREMENTS[6],
+    origin,
+    anchors,
+    results: trimmed,
+    results6: trimmed6,
+  }),
 );
 await writeFile(new URL('history.json', OUT), JSON.stringify(history));
 
+const line = (s, af) => `IPv${af}: ${s.answered}/${s.total} anchors in ${s.cities.length} cities at ${new Date(s.collectedAt * 1000).toISOString()}`;
 console.log(
-  `Collected ${summary.answered}/${summary.total} anchors in ${summary.cities.length} cities at ${new Date(summary.collectedAt * 1000).toISOString()}; history holds ${history.hours.length} hours.`,
+  [line(summary, 4), summary6 ? `${line(summary6, 6)}, ${summary6.ipv4Only} IPv4-only anchors left out` : 'IPv6: none']
+    .concat(`history holds ${history.hours.length} hours`)
+    .join('; '),
 );
