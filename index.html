@@ -57,6 +57,17 @@
         <p class="view-note" id="view-note">Cities sit at their true direction and distance from Kraków.</p>
       </fieldset>
 
+      <fieldset class="view-switch family-switch">
+        <legend>Ping over</legend>
+        <div class="switch is-small">
+          <input type="radio" name="af" id="af-4" value="4" checked>
+          <label for="af-4">IPv4</label>
+          <input type="radio" name="af" id="af-6" value="6">
+          <label for="af-6">IPv6</label>
+        </div>
+        <p class="view-note" id="af-note">Each anchor pings Kraków's IPv4 address. Switch to IPv6 to see where the newer protocol takes another road.</p>
+      </fieldset>
+
       <section class="slip" id="slip" aria-label="Selected city" tabindex="-1"></section>
 
       <section class="zones" aria-labelledby="zones-title">
@@ -88,7 +99,7 @@
       </section>
 
       <footer class="colophon">
-        <p>Data from <a href="https://atlas.ripe.net/">RIPE Atlas</a>, run by the RIPE NCC: the IPv4 anchoring mesh ping to <span class="nowrap">pl-krk-as204841</span>, measurement <a href="https://atlas.ripe.net/measurements/84162223" id="msm-link">84162223</a>. Each anchor sends three ICMP packets every four minutes; a city shows its fastest anchor's best packet.</p>
+        <p>Data from <a href="https://atlas.ripe.net/">RIPE Atlas</a>, run by the RIPE NCC: the anchoring mesh pings to <span class="nowrap">pl-krk-as204841</span>, measurement <a href="https://atlas.ripe.net/measurements/84162223" id="msm-link">84162223</a> over IPv4 and <a href="https://atlas.ripe.net/measurements/84162232" id="msm6-link">84162232</a> over IPv6. Each anchor sends three ICMP packets every four minutes; a city shows its fastest anchor's best packet. IPv4-only anchors are left out of the IPv6 view.</p>
         <p>An anchor pinging Kraków travels the same loop as Kraków pinging it, so the round trip is the same either way. Light in fibre covers about 204 km per millisecond; the floor is the great-circle distance at that speed, there and back.</p>
         <p>Map: azimuthal equidistant centred on Kraków, square-root distance scale, from <a href="https://www.naturalearthdata.com/">Natural Earth</a>. <a href="https://github.com/0xgitpushpray/latency-atlas">Source and how to fork it for your city</a>.</p>
       </footer>

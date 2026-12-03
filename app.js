@@ -3,6 +3,7 @@ import {
   ANTIPODE_KM,
   FIBRE_KM_PER_MS,
   INTERVAL_S,
+  MEASUREMENTS,
   ORIGIN_ANCHOR_ID,
   ZONES,
   compactAnchors,
@@ -34,6 +35,8 @@ const LABELLED = [
 const TRIES = ['Tokyo', 'New York', 'São Paulo', 'Johannesburg', 'Sydney', 'Singapore'];
 const ZONE_RANGE = ['under 20 ms', '20–50 ms', '50–100 ms', '100–160 ms', '160–250 ms', '250 ms and over'];
 const ROMAN_MONTHS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+// history.json keeps one series per address family over shared hours.
+const SERIES_KEY = { 4: 'series', 6: 'series6' };
 
 const $ = (s) => document.querySelector(s);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -71,6 +74,16 @@ function postalDate(sec) {
   return `${dd} ${ROMAN_MONTHS[d.getUTCMonth()]} ${yy}`;
 }
 
+// Keep the view and family in the address bar so a link opens the same page.
+function setParam(key, value) {
+  const url = new URL(location.href);
+  if (value == null) url.searchParams.delete(key);
+  else url.searchParams.set(key, value);
+  history.replaceState(null, '', url.pathname + url.search + url.hash);
+}
+
+const hasData = (s) => s?.collectedAt != null;
+
 function ago(sec) {
   const m = Math.round((Date.now() / 1000 - sec) / 60);
   if (m < 1) return 'just now';
@@ -84,6 +97,9 @@ function ago(sec) {
 const state = {
   origin: null,
   anchors: null,
+  // Address family on show, and the newest summary of each family seen so far.
+  af: 4,
+  cache: { 4: null, 6: null },
   summary: null,
   byId: new Map(),
   history: null,
@@ -248,10 +264,11 @@ function drawRim() {
     fill: 'none',
   }, layer.rim);
 
-  const when = s?.collectedAt ? `${postalDate(s.collectedAt)} · ${utcTime(s.collectedAt)} UTC` : 'awaiting collection';
-  const answered = s ? `${int.format(s.answered)} of ${int.format(s.total)} anchors answered` : '';
+  const when = hasData(s) ? `${postalDate(s.collectedAt)} · ${utcTime(s.collectedAt)} UTC` : 'awaiting collection';
+  const answered = hasData(s) ? `${int.format(s.answered)} of ${int.format(s.total)} anchors answered` : '';
+  const mesh = `RIPE Atlas IPv${state.af} mesh ${MEASUREMENTS[state.af]}`;
   // Non-breaking spaces survive where the end of the text meets its start at the top.
-  const phrase = ['Round trips from Kraków', when, 'RIPE Atlas mesh 84162223', answered].filter(Boolean).join(' · ') + ' · ';
+  const phrase = ['Round trips from Kraków', when, mesh, answered].filter(Boolean).join(' · ') + ' · ';
   const circ = 2 * Math.PI * pathR;
   const perChar = fs * 0.6;
   const reps = Math.max(1, Math.floor(circ / (phrase.length * perChar)));
@@ -467,6 +484,7 @@ function replay() {
 
 function setMode(mode) {
   state.mode = mode;
+  setParam('view', mode === 'delay' ? 'delay' : null);
   svg.classList.toggle('is-delay', mode === 'delay');
   layer.land.style.transform = mode === 'delay' ? `scale(${LAND_DELAY_SCALE})` : '';
   for (const city of state.summary?.cities ?? []) {
@@ -540,9 +558,10 @@ function select(id, { scroll = false } = {}) {
 function renderStatus() {
   const s = state.summary;
   const box = $('#status');
-  if (!s) {
+  if (!hasData(s)) {
+    const what = s ? `the IPv${s.af} collection` : 'RIPE Atlas or the saved snapshot';
     box.innerHTML = state.liveError
-      ? `<span class="collection-when is-stale">No data yet</span>Couldn't reach RIPE Atlas or the saved snapshot. Retrying in a minute.`
+      ? `<span class="collection-when is-stale">No data yet</span>Couldn't reach ${what}. Retrying in a minute.`
       : `<span class="collection-when">Collecting…</span>`;
     return;
   }
@@ -556,7 +575,7 @@ function renderStatus() {
     : state.liveError
       ? '<span class="is-stale">live feed not answering, retrying</span>'
       : 'checking the live feed';
-  box.innerHTML = `${head}${ago(s.collectedAt)} · ${int.format(s.answered)} of ${int.format(s.total)} anchors answered · ${next}`;
+  box.innerHTML = `${head}${ago(s.collectedAt)} · ${int.format(s.answered)} of ${int.format(s.total)} anchors answered over IPv${s.af} · ${next}`;
 }
 
 function physicsLine(c) {
@@ -578,10 +597,12 @@ function physicsLine(c) {
 
 function weekChart(c) {
   const h = state.history;
-  const row = h?.series?.[c.id];
+  const series = h?.[SERIES_KEY[state.af]];
+  const row = series?.[c.id];
   const points = row ? row.filter((v) => v != null).length : 0;
   if (!h || points < 2) {
-    const n = h?.hours?.length ?? 0;
+    // Count only hours this family has data for: IPv6 started later than IPv4.
+    const n = series ? h.hours.filter((_, i) => Object.values(series).some((r) => r[i] != null)).length : 0;
     return `<div class="week"><div class="week-head"><b>Past 7 days</b></div><p class="week-empty">The hourly record builds up as the collector runs${n ? `: ${n} ${n === 1 ? 'hour' : 'hours'} so far` : ''}.</p></div>`;
   }
   const vals = row.filter((v) => v != null);
@@ -619,6 +640,16 @@ function weekChart(c) {
   </div>`;
 }
 
+// The same city's best round trip over the other address family, when that family has been loaded.
+function compareLine(c) {
+  const other = state.af === 6 ? 4 : 6;
+  const twin = state.cache[other]?.byId.get(c.id);
+  if (c.rtt == null || twin?.rtt == null) return '';
+  const diff = c.rtt - twin.rtt;
+  const gap = Math.abs(diff) < 1 ? 'about the same' : `${ms(Math.abs(diff))} ms ${diff > 0 ? 'faster' : 'slower'}`;
+  return `<p class="compare">Over IPv${other}: ${ms(twin.rtt)} ms, ${gap}.</p>`;
+}
+
 function anchorItem(a) {
   const ok = a.min != null;
   const packets = a.sent ? `${a.rcvd} of ${a.sent} packets came back` : 'no result in this collection';
@@ -626,15 +657,15 @@ function anchorItem(a) {
   return `<li>
     <span class="host">${esc(a.host)}</span>
     <span class="rtt">${ok ? `${ms(a.min)} ms` : '<span class="returned is-small">Return to sender</span>'}</span>
-    <span class="meta">AS${a.asn}${ok ? ` · min ${ms(a.min)} · avg ${ms(a.avg)} · max ${ms(a.max)} ms` : ''} · ${packets}${when}</span>
+    <span class="meta">${a.asn ? `AS${a.asn}` : 'AS unknown'}${ok ? ` · min ${ms(a.min)} · avg ${ms(a.avg)} · max ${ms(a.max)} ms` : ''} · ${packets}${when}</span>
   </li>`;
 }
 
 function renderSlip(arriving = false) {
   const slip = $('#slip');
   const c = state.selected && state.byId.get(state.selected);
-  if (!state.summary) {
-    slip.innerHTML = `<div class="slip-empty"><h2>Waiting for the post</h2><p>Loading the latest collection from RIPE Atlas.</p></div>`;
+  if (!hasData(state.summary)) {
+    slip.innerHTML = `<div class="slip-empty"><h2>Waiting for the post</h2><p>Loading the latest ${state.summary ? `IPv${state.summary.af} ` : ''}collection from RIPE Atlas.</p></div>`;
     return;
   }
   if (!c) {
@@ -664,6 +695,7 @@ function renderSlip(arriving = false) {
     <h2>${esc(c.name)}</h2>
     <p class="slip-country">${esc(countryName(c.cc))}</p>
     <div class="reading">${reading}</div>
+    ${compareLine(c)}
     <p class="physics">${c.rtt != null ? physicsLine(c) : `None of the ${c.anchors.length === 1 ? 'anchor' : `${c.anchors.length} anchors`} here answered this collection. It may be offline or filtering ICMP.`}</p>
     <dl class="facts">
       <div><dt>Distance</dt><dd>${int.format(c.km)} km</dd></div>
@@ -674,7 +706,8 @@ function renderSlip(arriving = false) {
     ${c.rtt != null ? weekChart(c) : ''}
     <p class="anchors-head">${c.anchors.length === 1 ? 'The anchor' : `${c.anchors.length} anchors`} in ${esc(c.name)}</p>
     <ul class="anchors">${shown.map(anchorItem).join('')}</ul>
-    ${rest.length ? `<details class="more-anchors"><summary>Show the other ${rest.length} ${rest.length === 1 ? 'anchor' : 'anchors'}</summary><ul class="anchors">${rest.map(anchorItem).join('')}</ul></details>` : ''}`;
+    ${rest.length ? `<details class="more-anchors"><summary>Show the other ${rest.length} ${rest.length === 1 ? 'anchor' : 'anchors'}</summary><ul class="anchors">${rest.map(anchorItem).join('')}</ul></details>` : ''}
+    ${c.ipv4Only ? `<p class="anchors-note">${c.ipv4Only === 1 ? 'One more anchor here is' : `${c.ipv4Only} more anchors here are`} IPv4-only, so ${c.ipv4Only === 1 ? 'it isn’t' : 'they aren’t'} in the IPv6 mesh.</p>` : ''}`;
   if (arriving && !reduceMotion.matches) {
     slip.classList.remove('is-arriving');
     void slip.offsetWidth;
@@ -756,6 +789,11 @@ function sorted(list) {
 
 function renderRegister() {
   if (!state.summary) return;
+  if (!hasData(state.summary)) {
+    $('#register-count').textContent = '';
+    $('#register').innerHTML = `<li class="register-empty">Waiting for the IPv${state.summary.af} collection.</li>`;
+    return;
+  }
   const ids = filteredIds();
   const list = sorted(state.summary.cities.filter((c) => ids.has(c.id)));
   const total = state.summary.cities.length;
@@ -816,20 +854,68 @@ document.addEventListener('keydown', (evt) => {
 
 // ---------- data ----------
 
+const emptySummary = (af) => ({ af, collectedAt: null, answered: 0, total: 0, cities: [], ipv4Only: 0, ipv4OnlyCities: 0 });
+
+// Keep the newest summary of each family, so switching back is instant and the slip can compare.
+function remember(summary, source) {
+  const known = state.cache[summary.af];
+  if (!hasData(summary) || (known && known.summary.collectedAt > summary.collectedAt)) return;
+  state.cache[summary.af] = { summary, source, byId: new Map(summary.cities.map((c) => [c.id, c])) };
+}
+
 function applySummary(summary, source) {
   const previous = state.byId;
+  remember(summary, source);
   state.summary = summary;
   state.byId = new Map(summary.cities.map((c) => [c.id, c]));
   state.source = source;
-  if (state.selected && !state.byId.has(state.selected)) state.selected = null;
+  // Hold a selection while a family is still loading; drop it once a collection lacks that city.
+  if (state.selected && hasData(summary) && !state.byId.has(state.selected)) {
+    state.selected = null;
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   syncCities(previous.size ? previous : null);
   drawRim();
   renderStatus();
+  renderFamilyNote();
   renderZones();
   renderRegister();
   renderSlip();
   updateFocus();
-  $('#replay').disabled = reduceMotion.matches;
+  $('#replay').disabled = reduceMotion.matches || !hasData(summary);
+}
+
+function renderFamilyNote() {
+  const s = state.cache[6]?.summary;
+  const left = s?.ipv4Only
+    ? ` ${int.format(s.ipv4Only)} of them are IPv4-only and sit this one out${
+        s.ipv4OnlyCities ? `, so ${int.format(s.ipv4OnlyCities)} ${s.ipv4OnlyCities === 1 ? 'city has' : 'cities have'} no mark` : ''
+      }.`
+    : '';
+  $('#af-note').textContent =
+    state.af === 6
+      ? `The same anchors ping Kraków's IPv6 address, which can travel a different route.${left}`
+      : "Each anchor pings Kraków's IPv4 address. Switch to IPv6 to see where the newer protocol takes another road.";
+}
+
+async function setFamily(af) {
+  if (af === state.af) return;
+  state.af = af;
+  setParam('af', af === 6 ? '6' : null);
+  state.liveError = null;
+  renderFamilyNote();
+  // Still loading: start() picks up state.af when the anchors arrive.
+  if (!state.anchors) return;
+  const cached = state.cache[af];
+  if (cached) {
+    applySummary(cached.summary, cached.source);
+    const stale = Date.now() / 1000 - cached.summary.collectedAt > INTERVAL_S + 30;
+    stale ? pollLive() : scheduleLive();
+    return;
+  }
+  applySummary(emptySummary(af), 'none');
+  await pollLive();
+  if (af === state.af && hasData(state.summary)) replay();
 }
 
 async function getJson(url) {
@@ -856,14 +942,22 @@ async function bootstrapFromApi() {
 
 async function pollLive() {
   clearTimeout(state.pollTimer);
+  const af = state.af;
+  let fresh = null;
   try {
-    const results = await fetchLatest();
-    const s = summarise(results, state.anchors, state.origin);
-    if (!state.summary || s.collectedAt >= state.summary.collectedAt) applySummary(s, 'live');
+    fresh = summarise(await fetchLatest(fetch, af), state.anchors, state.origin, af);
+  } catch (err) {
+    if (af === state.af) state.liveError = err;
+  }
+  // The visitor switched family while this was in flight; setFamily has already polled again.
+  if (af !== state.af) {
+    if (fresh) remember(fresh, 'live');
+    return;
+  }
+  if (fresh) {
+    if (hasData(fresh) && (!hasData(state.summary) || fresh.collectedAt >= state.summary.collectedAt)) applySummary(fresh, 'live');
     state.liveError = null;
     state.source = 'live';
-  } catch (err) {
-    state.liveError = err;
   }
   renderStatus();
   scheduleLive();
@@ -873,7 +967,7 @@ function scheduleLive() {
   clearTimeout(state.pollTimer);
   if (document.hidden) return;
   let wait = 120_000;
-  if (!state.liveError && state.summary) {
+  if (!state.liveError && hasData(state.summary)) {
     const due = (state.summary.collectedAt + INTERVAL_S + 30) * 1000 - Date.now();
     wait = Math.min(INTERVAL_S * 1000, Math.max(45_000, due));
   }
@@ -884,14 +978,22 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     clearTimeout(state.pollTimer);
   } else if (state.anchors) {
-    const stale = !state.summary || Date.now() / 1000 - state.summary.collectedAt > INTERVAL_S + 30;
+    const stale = !hasData(state.summary) || Date.now() / 1000 - state.summary.collectedAt > INTERVAL_S + 30;
     stale ? pollLive() : scheduleLive();
   }
 });
 
+for (const input of document.querySelectorAll('input[name="af"]')) {
+  input.addEventListener('change', () => setFamily(Number(input.value)));
+}
+
 setInterval(() => state.summary && renderStatus(), 20_000);
 
 async function start() {
+  const params = new URLSearchParams(location.search);
+  state.af = params.get('af') === '6' ? 6 : 4;
+  $(`#af-${state.af}`).checked = true;
+  renderFamilyNote();
   renderSlip();
   const landP = getJson('vendor/land-110m.json');
   const historyP = getJson('data/history.json').catch(() => null);
@@ -915,15 +1017,19 @@ async function start() {
     drawRim();
     updateFocus();
   });
-  if (new URLSearchParams(location.search).get('view') === 'delay') {
+  if (params.get('view') === 'delay') {
     $('#view-delay').checked = true;
     setMode('delay');
   }
 
+  // Snapshots from before IPv6 was collected have no results6; that family then loads live.
+  if (snap.results) remember(summarise(snap.results, snap.anchors, snap.origin, 4), 'snapshot');
+  if (snap.results6) remember(summarise(snap.results6, snap.anchors, snap.origin, 6), 'snapshot');
+  const first = state.cache[state.af];
   const hashId = decodeURIComponent(location.hash.slice(1));
-  if (snap.results) applySummary(summarise(snap.results, snap.anchors, snap.origin), 'snapshot');
+  if (first) applySummary(first.summary, 'snapshot');
   if (hashId && state.byId.has(hashId)) state.selected = hashId;
-  if (state.summary) {
+  if (first) {
     renderSlip();
     renderRegister();
     updateFocus();
@@ -931,7 +1037,7 @@ async function start() {
   }
 
   await pollLive();
-  if (!snap.results && state.summary) {
+  if (!first && hasData(state.summary)) {
     if (hashId && state.byId.has(hashId)) select(hashId);
     replay();
   }
