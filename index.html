@@ -25,7 +25,7 @@
       </div>
       <svg id="map" viewBox="0 0 1000 1000" role="img" aria-labelledby="map-title map-desc">
         <title id="map-title">World map centred on Kraków</title>
-        <desc id="map-desc">Every RIPE Atlas anchor city is marked by its round-trip time from Kraków. The register list beside the map holds the same values.</desc>
+        <desc id="map-desc">Every RIPE Atlas anchor city is marked by its round-trip time from <span class="origin-name">Kraków</span>. The register list beside the map holds the same values.</desc>
       </svg>
       <figcaption class="map-hint" id="map-hint">Hover or tap a postmark</figcaption>
     </figure>
@@ -33,7 +33,7 @@
     <div class="panel">
       <header class="masthead">
         <h1>latency-atlas</h1>
-        <p class="lead">How long a packet takes to get from Kraków to cities around the world and back. Every mark is a real ping, measured by RIPE Atlas in the last few minutes.</p>
+        <p class="lead">How long a packet takes to get from <span class="origin-name">Kraków</span> to cities around the world and back. Every mark is a real ping, measured by RIPE Atlas in the last few minutes.</p>
       </header>
 
       <section class="collection" aria-label="Collection status">
@@ -54,7 +54,7 @@
           <input type="radio" name="view" id="view-delay" value="delay">
           <label for="view-delay">Delay</label>
         </div>
-        <p class="view-note" id="view-note">Cities sit at their true direction and distance from Kraków.</p>
+        <p class="view-note" id="view-note">Cities sit at their true direction and distance from <span class="origin-name">Kraków</span>.</p>
       </fieldset>
 
       <section class="slip" id="slip" aria-label="Selected city" tabindex="-1"></section>
@@ -89,8 +89,8 @@
 
       <footer class="colophon">
         <p>Data from <a href="https://atlas.ripe.net/">RIPE Atlas</a>, run by the RIPE NCC: the IPv4 anchoring mesh ping to <span class="nowrap" id="origin-host">pl-krk-as204841</span>, measurement <a href="https://atlas.ripe.net/measurements/84162223" id="msm-link">84162223</a>. Each anchor sends three ICMP packets every four minutes; a city shows its fastest anchor's best packet.</p>
-        <p id="colophon-loop">An anchor pinging Kraków travels the same loop as Kraków pinging it, so the round trip is the same either way. Light in fibre covers about 204 km per millisecond; the floor is the great-circle distance at that speed, there and back.</p>
-        <p id="colophon-map">Map: azimuthal equidistant centred on Kraków, square-root distance scale, from <a href="https://www.naturalearthdata.com/">Natural Earth</a>. <a href="https://github.com/0xgitpushpray/latency-atlas">Source and how to fork it for your city</a>.</p>
+        <p>An anchor pinging <span class="origin-name">Kraków</span> travels the same loop as <span class="origin-name">Kraków</span> pinging it, so the round trip is the same either way. Light in fibre covers about 204 km per millisecond; the floor is the great-circle distance at that speed, there and back.</p>
+        <p>Map: azimuthal equidistant centred on <span class="origin-name">Kraków</span>, square-root distance scale, from <a href="https://www.naturalearthdata.com/">Natural Earth</a>. <a href="https://github.com/0xgitpushpray/latency-atlas">Source and how to fork it for your city</a>.</p>
       </footer>
     </div>
   </main>

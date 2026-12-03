@@ -892,26 +892,19 @@ document.addEventListener('visibilitychange', () => {
 
 setInterval(() => state.summary && renderStatus(), 20_000);
 
-function applyOriginCopy(origin) {
+function applyOriginCopy() {
   document.title = `latency-atlas · round trips from ${ORIGIN.name}`;
   $('#map-title').textContent = `World map centred on ${ORIGIN.name}`;
-  $('#map-desc').textContent = `Every RIPE Atlas anchor city is marked by its round-trip time from ${ORIGIN.name}. The register list beside the map holds the same values.`;
-  $('#view-note').textContent = `Cities sit at their true direction and distance from ${ORIGIN.name}.`;
+  for (const node of document.querySelectorAll('.origin-name')) {
+    node.textContent = ORIGIN.name;
+  }
   const msm = $('#msm-link');
   if (msm) {
     msm.href = `https://atlas.ripe.net/measurements/${ORIGIN.measurementId}`;
     msm.textContent = String(ORIGIN.measurementId);
   }
   const hostEl = $('#origin-host');
-  if (hostEl && origin?.host) hostEl.textContent = origin.host;
-  const loopEl = $('#colophon-loop');
-  if (loopEl) {
-    loopEl.textContent = `An anchor pinging ${ORIGIN.name} travels the same loop as ${ORIGIN.name} pinging it, so the round trip is the same either way. Light in fibre covers about 204 km per millisecond; the floor is the great-circle distance at that speed, there and back.`;
-  }
-  const mapEl = $('#colophon-map');
-  if (mapEl) {
-    mapEl.innerHTML = `Map: azimuthal equidistant centred on ${esc(ORIGIN.name)}, square-root distance scale, from <a href="https://www.naturalearthdata.com/">Natural Earth</a>. <a href="https://github.com/0xgitpushpray/latency-atlas">Source and how to fork it for your city</a>.`;
-  }
+  if (hostEl && state.origin?.host) hostEl.textContent = state.origin.host;
 }
 
 async function start() {
@@ -932,7 +925,7 @@ async function start() {
   }
   state.origin = snap.origin;
   state.anchors = snap.anchors;
-  applyOriginCopy(snap.origin);
+  applyOriginCopy();
   buildMap(await landP);
   state.history = await historyP;
   document.fonts.ready.then(() => {
