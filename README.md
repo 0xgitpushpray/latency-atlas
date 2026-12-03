@@ -44,7 +44,7 @@ The site is served at `https://<user>.github.io/latency-atlas/`. If you use a cu
 
 1. Find an anchor in your city: `https://atlas.ripe.net/api/v2/anchors/?search=<city>`. Note its `id` and `probe`.
 2. Find its mesh ping measurement: `https://atlas.ripe.net/api/v2/measurements/?target=<anchor fqdn>&type=ping&af=4&status=2`. Pick the one whose description starts with "Anchoring Mesh Measurement".
-3. Update `MEASUREMENT_ID`, `ORIGIN_ANCHOR_ID` and `ORIGIN_PROBE_ID` in `lib/atlas.js`, then change the city name in `scripts/collect.mjs`, `index.html` and the `bootstrapFromApi` origin in `app.js`.
+3. Edit `ORIGIN` in `lib/atlas.js` (`name`, `anchorId`, `probeId`, `measurementId`). All collector, live polling, and on-page copy are built from `ORIGIN`; if you want crawler/no-JS fallback text to match before JS runs, also update the static `<title>` and meta tags in `index.html`.
 
 The map recentres itself on the origin anchor's coordinates.
 

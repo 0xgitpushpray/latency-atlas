@@ -3,10 +3,11 @@ import {
   ANTIPODE_KM,
   FIBRE_KM_PER_MS,
   INTERVAL_S,
-  ORIGIN_ANCHOR_ID,
+  ORIGIN,
   ZONES,
   compactAnchors,
   fetchLatest,
+  originFromAnchor,
   summarise,
   zoneIndex,
 } from './lib/atlas.js';
@@ -251,7 +252,7 @@ function drawRim() {
   const when = s?.collectedAt ? `${postalDate(s.collectedAt)} · ${utcTime(s.collectedAt)} UTC` : 'awaiting collection';
   const answered = s ? `${int.format(s.answered)} of ${int.format(s.total)} anchors answered` : '';
   // Non-breaking spaces survive where the end of the text meets its start at the top.
-  const phrase = ['Round trips from Kraków', when, 'RIPE Atlas mesh 84162223', answered].filter(Boolean).join(' · ') + ' · ';
+  const phrase = [`Round trips from ${ORIGIN.name}`, when, `RIPE Atlas mesh ${ORIGIN.measurementId}`, answered].filter(Boolean).join(' · ') + ' · ';
   const circ = 2 * Math.PI * pathR;
   const perChar = fs * 0.6;
   const reps = Math.max(1, Math.floor(circ / (phrase.length * perChar)));
@@ -482,7 +483,7 @@ function setMode(mode) {
   $('#view-note').textContent =
     mode === 'delay'
       ? `Each city moves out to where its round trip puts it. The shrunken land is where light in fibre would place it; the line between is the detour. The solid ring is light's limit: ${Math.round(LIGHT_LIMIT_MS)} ms gets light to the far side of the Earth and back.`
-      : 'Cities sit at their true direction and distance from Kraków.';
+      : `Cities sit at their true direction and distance from ${ORIGIN.name}.`;
 }
 
 // ---------- pointer ----------
@@ -641,7 +642,7 @@ function renderSlip(arriving = false) {
     const tries = TRIES.map((name) => state.summary.cities.find((x) => x.name === name)).filter(Boolean);
     slip.innerHTML = `<div class="slip-empty">
       <h2>Pick a postmark</h2>
-      <p>Tap a mark on the map or a row in the register to read its slip. Press replay and watch the blue ring: that is light in fibre racing out from Kraków. Each city is stamped only when its real ping gets back.</p>
+      <p>Tap a mark on the map or a row in the register to read its slip. Press replay and watch the blue ring: that is light in fibre racing out from ${esc(ORIGIN.name)}. Each city is stamped only when its real ping gets back.</p>
       <ul class="tries">${tries.map((t) => `<li><button type="button" class="try" data-id="${t.id}">${esc(t.name)} <span>${t.rtt != null ? `${ms(t.rtt)} ms` : 'no reply'}</span></button></li>`).join('')}</ul>
     </div>`;
     return;
@@ -846,9 +847,9 @@ async function bootstrapFromApi() {
     rows.push(...page.results);
     next = page.next;
   }
-  const o = rows.find((a) => a.id === ORIGIN_ANCHOR_ID);
+  const o = rows.find((a) => a.id === ORIGIN.anchorId);
   return {
-    origin: { name: 'Kraków', cc: o.country, host: o.fqdn, asn: o.as_v4, lon: o.geometry.coordinates[0], lat: o.geometry.coordinates[1] },
+    origin: originFromAnchor(o),
     anchors: compactAnchors(rows),
     results: null,
   };
@@ -891,6 +892,21 @@ document.addEventListener('visibilitychange', () => {
 
 setInterval(() => state.summary && renderStatus(), 20_000);
 
+function applyOriginCopy() {
+  document.title = `latency-atlas · round trips from ${ORIGIN.name}`;
+  $('#map-title').textContent = `World map centred on ${ORIGIN.name}`;
+  for (const node of document.querySelectorAll('.origin-name')) {
+    node.textContent = ORIGIN.name;
+  }
+  const msm = $('#msm-link');
+  if (msm) {
+    msm.href = `https://atlas.ripe.net/measurements/${ORIGIN.measurementId}`;
+    msm.textContent = String(ORIGIN.measurementId);
+  }
+  const hostEl = $('#origin-host');
+  if (hostEl && state.origin?.host) hostEl.textContent = state.origin.host;
+}
+
 async function start() {
   renderSlip();
   const landP = getJson('vendor/land-110m.json');
@@ -909,6 +925,7 @@ async function start() {
   }
   state.origin = snap.origin;
   state.anchors = snap.anchors;
+  applyOriginCopy();
   buildMap(await landP);
   state.history = await historyP;
   document.fonts.ready.then(() => {
