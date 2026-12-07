@@ -615,6 +615,8 @@ h1 {
 .week .floor { stroke: var(--air-blue); stroke-width: 1; stroke-dasharray: 3 3; }
 .week .floor-label { font-size: 10.5px; fill: var(--air-blue); font-weight: 650; }
 .week-empty { margin: 6px 0 0; font-size: 0.875rem; color: var(--ink-2); }
+.week-axis { display: flex; justify-content: space-between; margin: 3px 0 2px; font-size: 0.75rem; color: var(--ink-3); }
+.week-stale { margin: 8px 0 0; font-size: 0.875rem; line-height: 1.4; color: var(--air-red); text-wrap: pretty; }
 
 .anchors { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
 .anchors li {
