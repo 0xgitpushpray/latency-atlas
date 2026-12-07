@@ -2,6 +2,7 @@ import {
   API,
   ANTIPODE_KM,
   FIBRE_KM_PER_MS,
+  HISTORY_S,
   INTERVAL_S,
   MEASUREMENTS,
   ORIGIN_ANCHOR_ID,
@@ -37,11 +38,16 @@ const ZONE_RANGE = ['under 20 ms', '20–50 ms', '50–100 ms', '100–160 ms', 
 const ROMAN_MONTHS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 // history.json keeps one series per address family over shared hours.
 const SERIES_KEY = { 4: 'series', 6: 'series6' };
+// GitHub runs the "hourly" collector when it has capacity, often several hours apart.
+// Past this age the record counts as stopped, and the week chart won't draw a line
+// across a gap this long.
+const STALE_AFTER_S = 24 * 3600;
 
 const $ = (s) => document.querySelector(s);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const regions = new Intl.DisplayNames(['en'], { type: 'region' });
 const int = new Intl.NumberFormat('en-GB');
+const dayTime = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC', hourCycle: 'h23' });
 const countryName = (cc) => {
   try { return regions.of(cc); } catch { return cc; }
 };
@@ -595,48 +601,76 @@ function physicsLine(c) {
   return `Light in fibre needs ${ms(c.floor)} ms. The real route takes ${ratio.toFixed(1)} times as long, so packets are probably going a long way round.`;
 }
 
+// The newest hour in the record, when it is old enough to count as stopped.
+function stoppedAt(h, now) {
+  const last = h?.hours?.at(-1);
+  return last != null && now - last > STALE_AFTER_S ? last : null;
+}
+
+function stoppedNote(last) {
+  const live = state.source === 'live' && !state.liveError ? ' The round trip above is still live.' : '';
+  return `<p class="week-stale">No reading since ${dayTime.format(last * 1000)} UTC, ${ago(last)}. The scheduled collector has stopped or keeps failing.${live}</p>`;
+}
+
+// The past 7 days up to now, so a collector that stops shows as an empty stretch on the right.
 function weekChart(c) {
   const h = state.history;
   const series = h?.[SERIES_KEY[state.af]];
-  const row = series?.[c.id];
-  const points = row ? row.filter((v) => v != null).length : 0;
-  if (!h || points < 2) {
-    // Count only hours this family has data for: IPv6 started later than IPv4.
-    const n = series ? h.hours.filter((_, i) => Object.values(series).some((r) => r[i] != null)).length : 0;
-    return `<div class="week"><div class="week-head"><b>Past 7 days</b></div><p class="week-empty">The hourly record builds up as the collector runs${n ? `: ${n} ${n === 1 ? 'hour' : 'hours'} so far` : ''}.</p></div>`;
+  const now = Date.now() / 1000;
+  const t0 = now - HISTORY_S;
+  const stopped = stoppedAt(h, now);
+  const row = series?.[c.id] ?? [];
+  const inWindow = (h?.hours ?? []).map((t, i) => [t, row[i] ?? null]).filter(([t]) => t >= t0);
+  const vals = inWindow.map(([, v]) => v).filter((v) => v != null);
+  const head = '<div class="week-head"><b>Past 7 days</b></div>';
+  if (vals.length < 2) {
+    // Count only readings this family has: IPv6 started later than IPv4.
+    const n = series ? h.hours.filter((t, i) => t >= t0 && Object.values(series).some((r) => r[i] != null)).length : 0;
+    const body = stopped
+      ? stoppedNote(stopped)
+      : `<p class="week-empty">The record builds up as the collector runs${n ? `: ${n} ${n === 1 ? 'reading' : 'readings'} so far` : ''}.</p>`;
+    return `<div class="week">${head}${body}</div>`;
   }
-  const vals = row.filter((v) => v != null);
   const lo = Math.min(...vals);
   const hi = Math.max(...vals);
   const yMin = Math.min(lo, c.floor) * 0.92;
   const yMax = hi * 1.06 || 1;
   const W = 360;
   const H = 64;
-  const t0 = h.hours[0];
-  const span = Math.max(1, 7 * 24 * 3600);
-  const x = (t) => (((t - t0) / span) * W).toFixed(1);
+  const x = (t) => (((t - t0) / HISTORY_S) * W).toFixed(1);
   const y = (v) => (H - ((v - yMin) / (yMax - yMin)) * H).toFixed(1);
+  // A missed reading, or a run of collections too far apart to join honestly, ends a segment.
   const segs = [];
   let cur = [];
-  row.forEach((v, i) => {
-    if (v == null) {
+  let prev = null;
+  for (const [t, v] of inWindow) {
+    if (v == null || (prev != null && t - prev > STALE_AFTER_S)) {
       if (cur.length) segs.push(cur);
       cur = [];
-    } else cur.push(`${x(h.hours[i])},${y(v)}`);
-  });
+    }
+    if (v != null) {
+      cur.push(`${x(t)},${y(v)}`);
+      prev = t;
+    }
+  }
   if (cur.length) segs.push(cur);
   const colour = `var(--z${Math.max(0, zoneOf(c))})`;
   const lines = segs
     .map((s) => (s.length === 1 ? `<circle cx="${s[0].split(',')[0]}" cy="${s[0].split(',')[1]}" r="1.8" fill="${colour}"/>` : `<polyline class="trace" points="${s.join(' ')}" style="stroke:${colour}" vector-effect="non-scaling-stroke"/>`))
     .join('');
+  const band = stopped ? `<rect class="band" x="${x(Math.max(stopped, t0))}" y="0" width="${(W - x(Math.max(stopped, t0))).toFixed(1)}" height="${H}"/>` : '';
   const floorY = y(c.floor);
+  const label = `Round trip to ${esc(c.name)} over the past 7 days, between ${ms(lo)} and ${ms(hi)} ms${stopped ? `, with no reading since ${dayTime.format(stopped * 1000)} UTC` : ''}`;
   return `<div class="week">
-    <div class="week-head"><b>Past 7 days, hourly</b><span>best ${ms(lo)} · worst ${ms(hi)} ms</span></div>
-    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Hourly round trip to ${esc(c.name)} over the past week, between ${ms(lo)} and ${ms(hi)} ms">
+    <div class="week-head"><b>Past 7 days</b><span>best ${ms(lo)} · worst ${ms(hi)} ms</span></div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${label}">
+      ${band}
       <line class="floor" x1="0" x2="${W}" y1="${floorY}" y2="${floorY}" vector-effect="non-scaling-stroke"/>
       ${lines}
     </svg>
-    <div class="week-head"><span>${points} hours on record</span><span style="color:var(--air-blue)">dashed: light in fibre, ${ms(c.floor)} ms</span></div>
+    <div class="week-axis" aria-hidden="true"><span>7 days ago</span><span>now</span></div>
+    <div class="week-head"><span>${vals.length} ${vals.length === 1 ? 'reading' : 'readings'}</span><span style="color:var(--air-blue)">dashed: light in fibre, ${ms(c.floor)} ms</span></div>
+    ${stopped ? stoppedNote(stopped) : ''}
   </div>`;
 }
 

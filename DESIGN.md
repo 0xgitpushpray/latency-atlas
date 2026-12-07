@@ -358,7 +358,7 @@ Built like rubber stamps: ink outline, clear face, and the face fills with ink w
 - **State:** Hover fills with ink and the text turns slip. They appear only in the empty slip.
 
 ### Cards / Containers
-- **Registered slip:** A slip-paper sheet with a perforated top edge, no radius, 22px padding, and a rule-line base. When a city is selected it slides in (`slip-in`, 420ms ease-out, from 6px down and 0.4 opacity). It opens with an R badge (an ink block with a 900-weight R, beside "No. {probe}" in a 1.5px ink box). Below that: the headline city, the country in ink-2, the reading row (huge ms, a stacked unit, and a zone glyph tag on the right), the physics sentence, a two-column facts list between rules, the 7-day hourly trace (zone-ink line over a dashed air-blue fibre floor), and the anchor list split by dashed strong rules.
+- **Registered slip:** A slip-paper sheet with a perforated top edge, no radius, 22px padding, and a rule-line base. When a city is selected it slides in (`slip-in`, 420ms ease-out, from 6px down and 0.4 opacity). It opens with an R badge (an ink block with a 900-weight R, beside "No. {probe}" in a 1.5px ink box). Below that: the headline city, the country in ink-2, the reading row (huge ms, a stacked unit, and a zone glyph tag on the right), the physics sentence, a two-column facts list between rules, the 7-day trace (zone-ink line over a dashed air-blue fibre floor, on a time axis that runs from 7 days ago to now, with gaps over a day left unjoined; when the record has stopped, the empty stretch up to now gets the paper band and an air-red note under it), and the anchor list split by dashed strong rules.
 - **Shadow Strategy:** Flat; see Elevation & Depth.
 
 ### Inputs / Fields

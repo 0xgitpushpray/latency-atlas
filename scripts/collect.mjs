@@ -7,6 +7,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import {
   API,
+  HISTORY_S,
   MEASUREMENTS,
   ORIGIN_ANCHOR_ID,
   compactAnchors,
@@ -15,7 +16,6 @@ import {
 } from '../lib/atlas.js';
 
 const OUT = new URL('../data/', import.meta.url);
-const HISTORY_HOURS = 24 * 7;
 
 const RETRY_DELAYS_MS = [5_000, 20_000, 60_000];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -93,7 +93,11 @@ function extendHistory(history, summaries) {
     hours = [...hours, hour];
     at = hours.length - 1;
   }
-  const drop = Math.max(0, hours.length - HISTORY_HOURS);
+  // Trim by time, not by count: scheduled runs often come hours apart, so 168 entries
+  // can reach back weeks. Hours are appended in order, so everything kept is at the end.
+  const cutoff = hour - HISTORY_S;
+  const first = hours.findIndex((t) => t > cutoff);
+  const drop = first === -1 ? hours.length : first;
   const next = { hours: hours.slice(drop) };
   for (const [af, key] of Object.entries(SERIES_KEY)) {
     next[key] = extendSeries(history[key] || {}, summaries[af], hours.length, at, drop);
