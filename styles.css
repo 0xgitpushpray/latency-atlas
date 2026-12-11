@@ -157,12 +157,36 @@ a:hover { text-decoration-thickness: 2px; }
   height: 100%;
   max-height: 100%;
   overflow: visible;
-  touch-action: manipulation;
+  /* Page scroll stays with the browser; pinches come to the map. */
+  touch-action: pan-x pan-y;
   user-select: none;
   -webkit-user-select: none;
   cursor: crosshair;
 }
 #map.is-over-city { cursor: pointer; }
+#map.is-zoomed { overflow: hidden; touch-action: none; cursor: grab; }
+#map.is-zoomed.is-over-city { cursor: pointer; }
+#map.is-panning { cursor: grabbing; }
+
+.zoom {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.zoom .stamp-button {
+  justify-content: center;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  background: var(--paper-hi);
+}
+.zoom .stamp-button:hover { background: var(--slip); }
+.zoom .stamp-button:active { background: var(--ink); }
+.zoom .stamp-button:disabled { background: var(--paper-hi); }
+.zoom .stamp-button svg { width: 16px; height: 16px; }
 
 .map-hint {
   position: absolute;
@@ -197,7 +221,7 @@ a:hover { text-decoration-thickness: 2px; }
 .ring { fill: none; stroke: var(--ink); stroke-opacity: 0.32; stroke-width: 0.9; stroke-dasharray: 2 4; }
 .ring.is-limit { stroke-opacity: 0.7; stroke-dasharray: none; stroke-width: 1.2; }
 .ring-label {
-  font-size: max(12px, calc(var(--u, 1) * 10.5px));
+  font-size: max(calc(12px / var(--k, 1)), calc(var(--u, 1) * 10.5px));
   font-weight: 640;
   font-stretch: 82%;
   fill: var(--ink-2);
@@ -247,9 +271,9 @@ a:hover { text-decoration-thickness: 2px; }
   stroke-width: calc(var(--u, 1) * 3.5px);
   stroke-linejoin: round;
 }
-.origin-label { font-size: max(13px, calc(var(--u, 1) * 12px)); letter-spacing: 0.06em; text-transform: uppercase; font-weight: 820; }
+.origin-label { font-size: max(calc(13px / var(--k, 1)), calc(var(--u, 1) * 12px)); letter-spacing: 0.06em; text-transform: uppercase; font-weight: 820; }
 .labels text {
-  font-size: max(11px, calc(var(--u, 1) * 10.5px));
+  font-size: max(calc(11px / var(--k, 1)), calc(var(--u, 1) * 10.5px));
   font-weight: 840;
   font-stretch: 112%;
   fill: var(--ink);
@@ -836,6 +860,9 @@ h1 {
   #map { height: auto; aspect-ratio: 1; }
   .etiquette { position: relative; top: 0; justify-self: start; width: max-content; margin: 0 0 6px 2px; rotate: -2deg; }
   .map-hint { bottom: -22px; }
+  .map { margin-bottom: 30px; }
+  .map-hint { max-width: calc(100% - 140px); line-height: 1.3; }
+  .zoom { flex-direction: row; top: 100%; bottom: auto; margin-top: 4px; }
   .panel { display: contents; }
   .masthead { order: 1; margin-bottom: 18px; }
   .collection { order: 3; margin-top: 40px; }
