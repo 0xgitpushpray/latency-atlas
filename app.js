@@ -117,7 +117,10 @@ const state = {
   sort: 'near',
   query: '',
   zone: null,
+  // SVG units per screen pixel: u0 for the whole disc, u at the current zoom.
   u: 1,
+  u0: 1,
+  drawn: 800,
   pollTimer: 0,
 };
 
@@ -260,7 +263,7 @@ function drawRim() {
   el('circle', { class: 'rim-ring', cx: C, cy: C, r: RIM_IN, 'stroke-width': 2.2 }, layer.rim);
   el('circle', { class: 'rim-ring', cx: C, cy: C, r: RIM_OUT, 'stroke-width': 3.4 }, layer.rim);
 
-  const fs = Math.min(27, Math.max(15, 9 * state.u));
+  const fs = Math.min(27, Math.max(15, 9 * state.u0));
   const band = RIM_OUT - RIM_IN;
   const pathR = RIM_IN + (band - fs * 0.72) / 2;
   const id = 'rim-path';
@@ -286,15 +289,25 @@ function drawRim() {
 
 function resize() {
   const box = svg.getBoundingClientRect();
-  const drawn = Math.min(box.width, box.height) || 800;
-  state.u = 1000 / drawn;
-  state.compact = drawn < 600;
+  state.drawn = Math.min(box.width, box.height) || 800;
+  state.u0 = 1000 / state.drawn;
+  drawRim();
+  rescale();
+}
+
+// Marks, labels and strokes keep their size on screen whatever the zoom.
+function rescale() {
+  const drawn = state.drawn;
+  state.u = state.u0 / view.k;
+  state.compact = drawn * view.k < 600;
   svg.classList.toggle('is-compact', state.compact);
   const markPx = drawn < 520 ? 8.5 : drawn < 760 ? 9.5 : 10.5;
-  svg.style.setProperty('--u', state.u.toFixed(3));
-  svg.style.setProperty('--ms', ((markPx * state.u) / 10).toFixed(3));
-  layer.originLabel.setAttribute('y', (17 * state.u).toFixed(1));
-  drawRim();
+  svg.style.setProperty('--u', state.u.toFixed(4));
+  svg.style.setProperty('--k', view.k.toFixed(4));
+  svg.style.setProperty('--ms', ((markPx * state.u) / 10).toFixed(4));
+  layer.originLabel.setAttribute('y', (17 * state.u).toFixed(2));
+  for (const [id, n] of nodes) if (n.label) drawCityLabel(n.label.firstChild, state.byId.get(id));
+  if (state.summary) drawDetours();
   updateFocus();
 }
 
@@ -431,7 +444,7 @@ function setFocus(g, city) {
   text.setAttribute('x', right ? -off : off);
   text.setAttribute('y', (5 * state.u).toFixed(1));
   text.setAttribute('text-anchor', right ? 'end' : 'start');
-  text.style.fontSize = `${Math.max(15, 13 * state.u)}px`;
+  text.style.fontSize = `${Math.max(15 / view.k, 13 * state.u)}px`;
   text.innerHTML = `${esc(city.name)} <tspan class="ms">${city.rtt != null ? `${ms(city.rtt)} ms` : 'no reply'}</tspan>`;
 }
 
@@ -479,7 +492,7 @@ function replay() {
     const r = state.mode === 'delay' ? radiusMs(network) : radiusKm((network * FIBRE_KM_PER_MS) / 2);
     layer.light.setAttribute('r', r.toFixed(1));
     layer.lightLabel.setAttribute('y', (C - r - 6 * state.u).toFixed(1));
-    layer.lightLabel.style.fontSize = `${Math.max(12, 11 * state.u)}px`;
+    layer.lightLabel.style.fontSize = `${Math.max(12 / view.k, 11 * state.u)}px`;
     const fade = Math.max(0, Math.min(1, (end + 300 - t) / 300));
     layer.light.style.opacity = String(fade);
     layer.lightLabel.style.opacity = String(fade);
@@ -546,14 +559,158 @@ svg.addEventListener('pointerleave', () => {
   updateFocus();
 });
 svg.addEventListener('click', (evt) => {
+  if (dragged) {
+    dragged = false;
+    return;
+  }
   const city = nearest(evt);
   if (city) select(city.id);
+});
+
+// ---------- zoom ----------
+
+const ZOOM_MAX = 8;
+const ZOOM_STEP = 1.6;
+// Zoom factor and the centre of the view, in SVG units.
+const view = { k: 1, x: C, y: C };
+const zoomButtons = { in: $('#zoom-in'), out: $('#zoom-out'), reset: $('#zoom-reset') };
+let rescaleFrame = 0;
+
+const toSvg = (clientX, clientY) => new DOMPoint(clientX, clientY).matrixTransform(svg.getScreenCTM().inverse());
+
+function applyView() {
+  view.k = Math.min(ZOOM_MAX, Math.max(1, view.k));
+  const h = C / view.k;
+  view.x = Math.min(2 * C - h, Math.max(h, view.x));
+  view.y = Math.min(2 * C - h, Math.max(h, view.y));
+  const zoomed = view.k > 1.001;
+  svg.setAttribute('viewBox', zoomed ? [view.x - h, view.y - h, 2 * h, 2 * h].map((v) => v.toFixed(2)).join(' ') : '0 0 1000 1000');
+  svg.classList.toggle('is-zoomed', zoomed);
+  zoomButtons.out.disabled = !zoomed;
+  zoomButtons.reset.disabled = !zoomed;
+  zoomButtons.in.disabled = view.k >= ZOOM_MAX - 0.001;
+  if (!rescaleFrame) {
+    rescaleFrame = requestAnimationFrame(() => {
+      rescaleFrame = 0;
+      rescale();
+    });
+  }
+}
+
+// Zoom by a factor, keeping the SVG point (px, py) under the same spot on screen.
+function zoomAt(factor, px = view.x, py = view.y) {
+  const k = Math.min(ZOOM_MAX, Math.max(1, view.k * factor));
+  view.x = px + ((view.x - px) * view.k) / k;
+  view.y = py + ((view.y - py) * view.k) / k;
+  view.k = k;
+  applyView();
+}
+
+function panBy(dxPx, dyPx) {
+  const scale = svg.getScreenCTM().a;
+  view.x -= dxPx / scale;
+  view.y -= dyPx / scale;
+  applyView();
+}
+
+// Bring a city into view when it is selected off-screen while zoomed in.
+function reveal(city) {
+  if (view.k <= 1.001 || !city) return;
+  const [x, y] = pos(city);
+  const h = (C / view.k) * 0.85;
+  if (Math.abs(x - view.x) > h || Math.abs(y - view.y) > h) {
+    view.x = x;
+    view.y = y;
+    applyView();
+  }
+}
+
+svg.addEventListener(
+  'wheel',
+  (evt) => {
+    // At full size, scrolling down still scrolls the page.
+    if (evt.deltaY > 0 && view.k <= 1.001) return;
+    evt.preventDefault();
+    const unit = evt.deltaMode === 1 ? 33 : evt.deltaMode === 2 ? 500 : 1;
+    const pt = toSvg(evt.clientX, evt.clientY);
+    zoomAt(Math.exp(-evt.deltaY * unit * 0.002), pt.x, pt.y);
+  },
+  { passive: false },
+);
+
+svg.addEventListener('dblclick', (evt) => {
+  evt.preventDefault();
+  const pt = toSvg(evt.clientX, evt.clientY);
+  zoomAt(evt.shiftKey ? 1 / ZOOM_STEP : ZOOM_STEP, pt.x, pt.y);
+});
+
+// One pointer drags the map when zoomed in; two pointers pinch.
+const pointers = new Map();
+let dragged = false;
+let travel = 0;
+
+svg.addEventListener('pointerdown', (evt) => {
+  if (evt.pointerType === 'mouse' && evt.button !== 0) return;
+  pointers.set(evt.pointerId, { x: evt.clientX, y: evt.clientY });
+  if (pointers.size === 1) {
+    travel = 0;
+    dragged = false;
+  }
+  if (view.k > 1.001 || pointers.size > 1) svg.setPointerCapture(evt.pointerId);
+});
+
+svg.addEventListener('pointermove', (evt) => {
+  const prev = pointers.get(evt.pointerId);
+  if (!prev) return;
+  const next = { x: evt.clientX, y: evt.clientY };
+  if (pointers.size === 1) {
+    if (view.k <= 1.001) return;
+    travel += Math.hypot(next.x - prev.x, next.y - prev.y);
+    pointers.set(evt.pointerId, next);
+    if (travel > 4) {
+      dragged = true;
+      svg.classList.add('is-panning');
+      panBy(next.x - prev.x, next.y - prev.y);
+    }
+    return;
+  }
+  if (pointers.size !== 2) {
+    pointers.set(evt.pointerId, next);
+    return;
+  }
+  const a = [...pointers.entries()].find(([id]) => id !== evt.pointerId)[1];
+  const b = prev;
+  const oldMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const oldDist = Math.hypot(a.x - b.x, a.y - b.y);
+  pointers.set(evt.pointerId, next);
+  const newMid = { x: (a.x + next.x) / 2, y: (a.y + next.y) / 2 };
+  const newDist = Math.hypot(a.x - next.x, a.y - next.y);
+  dragged = true;
+  if (oldDist < 1) return;
+  panBy(newMid.x - oldMid.x, newMid.y - oldMid.y);
+  const pt = toSvg(newMid.x, newMid.y);
+  zoomAt(newDist / oldDist, pt.x, pt.y);
+});
+
+function endPointer(evt) {
+  pointers.delete(evt.pointerId);
+  if (!pointers.size) svg.classList.remove('is-panning');
+}
+svg.addEventListener('pointerup', endPointer);
+svg.addEventListener('pointercancel', endPointer);
+
+zoomButtons.in.addEventListener('click', () => zoomAt(ZOOM_STEP));
+zoomButtons.out.addEventListener('click', () => zoomAt(1 / ZOOM_STEP));
+zoomButtons.reset.addEventListener('click', () => {
+  view.k = 1;
+  applyView();
 });
 
 // ---------- panel ----------
 
 function select(id, { scroll = false } = {}) {
   state.selected = id;
+  if (id) reveal(state.byId.get(id));
   history.replaceState(null, '', id ? `#${id}` : location.pathname + location.search);
   updateFocus();
   renderSlip(true);
