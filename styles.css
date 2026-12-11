@@ -199,7 +199,8 @@ a:hover { text-decoration-thickness: 2px; }
 }
 
 .disc { fill: var(--paper-hi); }
-.land { fill: var(--plate); stroke: var(--plate-edge); stroke-width: 0.6; }
+/* Map strokes divide by the zoom (--k) so they keep their whole-map width on screen. */
+.land { fill: var(--plate); stroke: var(--plate-edge); stroke-width: calc(0.6px / var(--k, 1)); }
 .land-plate {
   transform-box: view-box;
   transform-origin: 500px 500px;
@@ -218,8 +219,14 @@ a:hover { text-decoration-thickness: 2px; }
 }
 
 .rings { transition: opacity 500ms var(--ease-out); }
-.ring { fill: none; stroke: var(--ink); stroke-opacity: 0.32; stroke-width: 0.9; stroke-dasharray: 2 4; }
-.ring.is-limit { stroke-opacity: 0.7; stroke-dasharray: none; stroke-width: 1.2; }
+.ring {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.32;
+  stroke-width: calc(0.9px / var(--k, 1));
+  stroke-dasharray: calc(2px / var(--k, 1)) calc(4px / var(--k, 1));
+}
+.ring.is-limit { stroke-opacity: 0.7; stroke-dasharray: none; stroke-width: calc(1.2px / var(--k, 1)); }
 .ring-label {
   font-size: max(calc(12px / var(--k, 1)), calc(var(--u, 1) * 10.5px));
   font-weight: 640;
@@ -240,7 +247,7 @@ a:hover { text-decoration-thickness: 2px; }
 .detours line {
   stroke: var(--ink);
   stroke-opacity: 0.28;
-  stroke-width: 0.8;
+  stroke-width: calc(0.8px / var(--k, 1));
 }
 .detours circle { fill: var(--ink); fill-opacity: 0.45; }
 .detours {
@@ -290,7 +297,7 @@ a:hover { text-decoration-thickness: 2px; }
 .light {
   fill: none;
   stroke: var(--air-blue);
-  stroke-width: 2;
+  stroke-width: calc(2px / var(--k, 1));
   opacity: 0;
 }
 .light-label {
@@ -302,7 +309,7 @@ a:hover { text-decoration-thickness: 2px; }
   opacity: 0;
   paint-order: stroke;
   stroke: var(--paper-hi);
-  stroke-width: 3px;
+  stroke-width: calc(3px / var(--k, 1));
 }
 
 .focus-ring { pointer-events: none; }
