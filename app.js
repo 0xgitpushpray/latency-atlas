@@ -257,13 +257,19 @@ function drawRings() {
   tp.textContent = `Light's limit · ${Math.round(LIGHT_LIMIT_MS)} ms`;
 }
 
+// The rim keeps its whole-map look on screen when zoomed: strokes, type and the ink wobble
+// shrink in SVG units as the view zooms in.
 function drawRim() {
   const s = state.summary;
+  const k = view.k;
+  const ink = svg.querySelector('#ink');
+  ink.querySelector('feTurbulence').setAttribute('baseFrequency', (0.75 * k).toFixed(3));
+  ink.querySelector('feDisplacementMap').setAttribute('scale', (2.2 / k).toFixed(3));
   layer.rim.replaceChildren();
-  el('circle', { class: 'rim-ring', cx: C, cy: C, r: RIM_IN, 'stroke-width': 2.2 }, layer.rim);
-  el('circle', { class: 'rim-ring', cx: C, cy: C, r: RIM_OUT, 'stroke-width': 3.4 }, layer.rim);
+  el('circle', { class: 'rim-ring', cx: C, cy: C, r: RIM_IN, 'stroke-width': (2.2 / k).toFixed(3) }, layer.rim);
+  el('circle', { class: 'rim-ring', cx: C, cy: C, r: RIM_OUT, 'stroke-width': (3.4 / k).toFixed(3) }, layer.rim);
 
-  const fs = Math.min(27, Math.max(15, 9 * state.u0));
+  const fs = Math.min(27, Math.max(15, 9 * state.u0)) / k;
   const band = RIM_OUT - RIM_IN;
   const pathR = RIM_IN + (band - fs * 0.72) / 2;
   const id = 'rim-path';
@@ -291,7 +297,6 @@ function resize() {
   const box = svg.getBoundingClientRect();
   state.drawn = Math.min(box.width, box.height) || 800;
   state.u0 = 1000 / state.drawn;
-  drawRim();
   rescale();
 }
 
@@ -306,6 +311,7 @@ function rescale() {
   svg.style.setProperty('--k', view.k.toFixed(4));
   svg.style.setProperty('--ms', ((markPx * state.u) / 10).toFixed(4));
   layer.originLabel.setAttribute('y', (17 * state.u).toFixed(2));
+  drawRim();
   for (const [id, n] of nodes) if (n.label) drawCityLabel(n.label.firstChild, state.byId.get(id));
   if (state.summary) drawDetours();
   updateFocus();
@@ -628,8 +634,9 @@ function reveal(city) {
 svg.addEventListener(
   'wheel',
   (evt) => {
-    // At full size, scrolling down still scrolls the page.
-    if (evt.deltaY > 0 && view.k <= 1.001) return;
+    // A plain wheel scrolls the page, so the map never traps it. Ctrl + wheel zooms, and
+    // trackpad pinches arrive as Ctrl + wheel too. A zoomed map pans by dragging.
+    if (!evt.ctrlKey && !evt.metaKey) return;
     evt.preventDefault();
     const unit = evt.deltaMode === 1 ? 33 : evt.deltaMode === 2 ? 500 : 1;
     const pt = toSvg(evt.clientX, evt.clientY);

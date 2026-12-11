@@ -375,6 +375,8 @@ Built like rubber stamps: ink outline, clear face, and the face fills with ink w
 ### Postmark map (signature)
 The map is the work. The rim text repeats "Round trips from Kraków · {postal date} · RIPE Atlas IPv{4|6} mesh {84162223|84162232} · N of M anchors answered" around the full circle. Hovering or selecting a city draws a focus ring at the mark: a solid outer ring r9 (selected 2.4 stroke) and a dotted inner ring r13, with the name and ms in focus-label type, flipped to the left of the mark past 0.4R on the right. City labels are placed greedily (focus, origin and ring labels first, then the short list), and any label that would overlap is hidden.
 
+**Zoom.** The map zooms up to 8× with Ctrl + wheel (and trackpad pinch, which arrives as Ctrl + wheel), touch pinch, double-click (Shift to zoom out) and three 40px stamp buttons (in, out, whole map) at the map's lower right. A plain wheel always scrolls the page, so the map never traps it, and a zoomed map pans by dragging. Zoom brings the places closer but doesn't enlarge the print: marks, labels, every stroke, dash, the rim's type and its ink wobble keep their whole-map size on screen.
+
 **Motion grammar.**
 - **Press:** marks are struck in at scale 2.4 → 0.86 at 62% → 1, opacity 0 → 1, over 300ms on `cubic-bezier(0.2, 0.9, 0.3, 1)`. It runs when a city changes zone on a live refresh.
 - **Replay:** each city is pressed at `rtt × 7` ms (no-reply cities 250ms after the slowest). Its label fades in 120ms later over 300ms. An air-blue fibre ring grows on the same clock and fades over its last 300ms.
